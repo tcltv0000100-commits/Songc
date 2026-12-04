@@ -21,18 +21,21 @@ jobs:
       - name: Locate Gradle Project Root
         id: locate
         run: |
-          if [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; then
-            echo "dir=." >> $GITHUB_OUTPUT
-          elif [ -f "GalleryApp/settings.gradle.kts" ]; then
-            echo "dir=GalleryApp" >> $GITHUB_OUTPUT
-          else
-            FOUND=$(find . -maxdepth 3 -name "settings.gradle.kts" | head -n 1 | xargs dirname)
-            if [ -z "$FOUND" ]; then
-              echo "Error: settings.gradle.kts not found anywhere in repository!"
-              exit 1
-            fi
-            echo "dir=$FOUND" >> $GITHUB_OUTPUT
+          if [ ! -f "settings.gradle.kts" ] && [ -f "GalleryApp.zip" ]; then
+            echo "Found GalleryApp.zip, extracting..."
+            unzip -q -o GalleryApp.zip
           fi
+
+          FOUND=$(find . -name "settings.gradle.kts" | head -n 1)
+          if [ -z "$FOUND" ]; then
+            echo "Error: settings.gradle.kts not found! Repo contents:"
+            ls -la
+            exit 1
+          fi
+
+          DIR=$(dirname "$FOUND")
+          echo "Found Gradle project at: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
