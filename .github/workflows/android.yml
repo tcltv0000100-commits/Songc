@@ -23,12 +23,10 @@ jobs:
       - name: Locate or Extract Gradle Project Root
         id: locate
         run: |
-          if [ -z "$(find . -maxdepth 4 -name 'settings.gradle.kts' -o -name 'settings.gradle')" ]; then
-            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
-            if [ -n "$ZIP_FILE" ]; then
-              echo "Extracting $ZIP_FILE..."
-              unzip -q -o "$ZIP_FILE"
-            fi
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Extracting $ZIP_FILE..."
+            unzip -q -o "$ZIP_FILE"
           fi
 
           FOUND=$(find . -maxdepth 4 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
