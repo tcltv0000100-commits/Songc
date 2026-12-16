@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,7 +20,6 @@ jobs:
           if [ ! -f "app/build.gradle.kts" ]; then
             ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
             if [ -n "$ZIP_FILE" ]; then
-              echo "Extracting $ZIP_FILE..."
               unzip -o "$ZIP_FILE" -d .
             fi
           fi
@@ -38,15 +40,12 @@ jobs:
           mkdir -p app
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
             echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/release.jks
-            echo "KEYSTORE_PATH=release.jks" >> $GITHUB_ENV
-          else
-            echo "No KEYSTORE_BASE64 secret found; generating temporary release keystore"
+          elif [ ! -f "app/release.jks" ]; then
             keytool -genkey -v -keystore app/release.jks -alias emogi -keyalg RSA -keysize 2048 -validity 10000 -storepass emogi1234 -keypass emogi1234 -dname "CN=Emogi, O=EmogiIME, C=IN"
-            echo "KEYSTORE_PATH=release.jks" >> $GITHUB_ENV
-            echo "KEYSTORE_PASSWORD=emogi1234" >> $GITHUB_ENV
-            echo "KEY_ALIAS=emogi" >> $GITHUB_ENV
-            echo "KEY_PASSWORD=emogi1234" >> $GITHUB_ENV
           fi
+          echo "KEYSTORE_PASSWORD=emogi1234" >> $GITHUB_ENV
+          echo "KEY_ALIAS=emogi" >> $GITHUB_ENV
+          echo "KEY_PASSWORD=emogi1234" >> $GITHUB_ENV
 
       - name: Build Single Release APK
         env:
@@ -55,16 +54,10 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || env.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
-      - name: Package Single APK Artifact
-        run: |
-          mkdir -p dist
-          APK_FILE=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          cp "$APK_FILE" dist/Emogi-Keyboard-release.apk
-          ls -lh dist/
-
-      - name: Upload Emogi-Keyboard-release.apk
-        uses: actions/upload-artifact@v4
+      - name: Upload Direct APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: Emogi-Keyboard-release
-          path: dist/Emogi-Keyboard-release.apk
-          if-no-files-found: error
+          tag_name: latest
+          name: Emogi Keyboard Latest Release
+          files: app/build/outputs/apk/release/*.apk
+          overwrite: true
