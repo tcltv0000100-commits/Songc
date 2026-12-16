@@ -1,4 +1,4 @@
-name: Build Emogi Keyboard Release APK
+name: Build Emogi Keyboard Universal APK
 
 on:
   push:
@@ -52,7 +52,7 @@ jobs:
           echo "KEY_ALIAS=emogi" >> $GITHUB_ENV
           echo "KEY_PASSWORD=emogi1234" >> $GITHUB_ENV
 
-      - name: Build Single Release APK
+      - name: Build Single Universal Release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || env.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || env.KEY_ALIAS }}
@@ -62,7 +62,7 @@ jobs:
       - name: Rename APK with Zip Name
         run: |
           mkdir -p dist
-          OUT_NAME="${APK_NAME:-Emogi-Keyboard-release}.apk"
+          OUT_NAME="${APK_NAME:-Emogi-Keyboard-Universal}.apk"
           RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
           cp "$RAW_APK" "dist/$OUT_NAME"
           echo "OUT_NAME=$OUT_NAME" >> $GITHUB_ENV
@@ -77,12 +77,5 @@ jobs:
 
       - name: Show Direct APK Link on Run Page
         run: |
-          echo "### Download Ready: **${{ env.OUT_NAME }}**" >> $GITHUB_STEP_SUMMARY
-          echo "- Direct APK: https://github.com/${{ github.repository }}/releases/download/latest/${{ env.OUT_NAME }}" >> $GITHUB_STEP_SUMMARY
-
-      - name: Upload Artifact on Run Page
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.OUT_NAME }}
-          path: dist/${{ env.OUT_NAME }}
-          if-no-files-found: error
+          echo "### Download Universal APK: **${{ env.OUT_NAME }}**" >> $GITHUB_STEP_SUMMARY
+          echo "[Click here to download ${{ env.OUT_NAME }}](https://github.com/${{ github.repository }}/releases/download/latest/${{ env.OUT_NAME }})" >> $GITHUB_STEP_SUMMARY
