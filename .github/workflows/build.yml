@@ -15,11 +15,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Auto-Extract Zip if Uploaded as Archive
+      - name: Auto-Extract Latest Zip if Uploaded as Archive
         run: |
           if [ ! -f "app/build.gradle.kts" ]; then
-            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+            ZIP_FILE=$(git log -n 1 --diff-filter=AM --name-only --pretty=format: -- '*.zip' | head -n 1)
+            if [ -z "$ZIP_FILE" ]; then
+              ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1)
+            fi
             if [ -n "$ZIP_FILE" ]; then
+              echo "Extracting latest zip: $ZIP_FILE"
               unzip -o "$ZIP_FILE" -d .
             fi
           fi
