@@ -25,6 +25,7 @@ jobs:
             if [ -n "$ZIP_FILE" ]; then
               echo "Extracting latest zip: $ZIP_FILE"
               unzip -o "$ZIP_FILE" -d .
+              echo "APK_NAME=$(basename "$ZIP_FILE" .zip)" >> $GITHUB_ENV
             fi
           fi
 
@@ -58,10 +59,30 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || env.KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
+      - name: Rename APK with Zip Name
+        run: |
+          mkdir -p dist
+          OUT_NAME="${APK_NAME:-Emogi-Keyboard-release}.apk"
+          RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          cp "$RAW_APK" "dist/$OUT_NAME"
+          echo "OUT_NAME=$OUT_NAME" >> $GITHUB_ENV
+
       - name: Upload Direct APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Emogi Keyboard Latest Release
-          files: app/build/outputs/apk/release/*.apk
+          files: dist/${{ env.OUT_NAME }}
           overwrite: true
+
+      - name: Show Direct APK Link on Run Page
+        run: |
+          echo "### Download Ready: **${{ env.OUT_NAME }}**" >> $GITHUB_STEP_SUMMARY
+          echo "- Direct APK: https://github.com/${{ github.repository }}/releases/download/latest/${{ env.OUT_NAME }}" >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload Artifact on Run Page
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUT_NAME }}
+          path: dist/${{ env.OUT_NAME }}
+          if-no-files-found: error
