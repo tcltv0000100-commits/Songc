@@ -58,12 +58,43 @@ jobs:
       - name: Build Universal Release APK
         run: gradle assembleRelease --no-daemon
 
-      - name: Rename APK to ZIP name
+      - name: Align, Sign & Verify APK
         id: rename_apk
         run: |
           SRC_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$SRC_APK" ]; then
+            echo "Error: Release APK not found!"
+            exit 1
+          fi
+
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          ALIGNED_APK="aligned.apk"
           OUT_APK="${{ steps.pick_zip.outputs.apk_name }}.apk"
-          cp "$SRC_APK" "$OUT_APK"
+
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$SRC_APK" "$ALIGNED_APK"
+
+          keytool -genkeypair -v \
+            -keystore release.jks \
+            -alias appkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass android123 \
+            -keypass android123 \
+            -dname "CN=Android, O=App, C=IN"
+
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks release.jks \
+            --ks-key-alias appkey \
+            --ks-pass pass:android123 \
+            --key-pass pass:android123 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$OUT_APK" \
+            "$ALIGNED_APK"
+
+          "$BUILD_TOOLS/apksigner" verify --verbose "$OUT_APK"
           echo "apk_file=$OUT_APK" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK to GitHub Release
