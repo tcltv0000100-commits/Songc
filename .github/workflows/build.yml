@@ -46,34 +46,62 @@ jobs:
             ZIP_NAME=$(basename "$(cd "$PROJ_DIR" && pwd)")
           fi
 
-          # Fast CI Release (~1-2 min)
+          # Auto-detect Gradle version (wrapper -> AGP version -> safe default)
+          WRAPPER_PROPS="$PROJ_DIR/gradle/wrapper/gradle-wrapper.properties"
+          GRADLE_VER=""
+          if [ -f "$WRAPPER_PROPS" ]; then
+            GRADLE_VER=$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' "$WRAPPER_PROPS" | head -n 1 | sed 's/^gradle-//' || true)
+          fi
+          if [ -z "$GRADLE_VER" ]; then
+            AGP_VER=$(grep -roE 'com\.android\.application["'\'']?[[:space:]]+version[[:space:]]+["'\''][0-9]+\.[0-9]+(\.[0-9]+)?' "$PROJ_DIR"/build.gradle* "$PROJ_DIR"/settings.gradle* 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1 || true)
+            AGP_MAJOR=$(echo "${AGP_VER:-8}" | cut -d. -f1)
+            if [ "$AGP_MAJOR" -ge 9 ] 2>/dev/null; then
+              GRADLE_VER="9.3.1"
+            else
+              GRADLE_VER="8.11.1"
+            fi
+          fi
+          echo "Detected Gradle version: $GRADLE_VER"
+
+          # Fast CI Release
           sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/g; s/isShrinkResources = true/isShrinkResources = false/g; s/minifyEnabled true/minifyEnabled false/g; s/shrinkResources true/shrinkResources false/g' "$PROJ_DIR"/app/build.gradle* 2>/dev/null || true
 
           echo "project_dir=$PROJ_DIR" >> $GITHUB_OUTPUT
           echo "zip_name=$ZIP_NAME" >> $GITHUB_OUTPUT
           echo "zip_file=${ZIP_FILE:-none}" >> $GITHUB_OUTPUT
+          echo "gradle_version=$GRADLE_VER" >> $GITHUB_OUTPUT
 
       - uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Accept Android SDK Licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT/licenses"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+
       - uses: actions/cache@v4
         with:
           path: |
             ~/.android/build-cache
-          key: android-build-cache-${{ runner.os }}-${{ hashFiles('**/build.gradle*', '**/gradle.properties') }}
+          key: android-build-cache-${{ runner.os }}-${{ steps.prep.outputs.gradle_version }}-${{ hashFiles('**/build.gradle*', '**/gradle.properties') }}
           restore-keys: |
             android-build-cache-${{ runner.os }}-
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: ${{ steps.prep.outputs.gradle_version }}
 
       - run: |
           cd "${{ steps.prep.outputs.project_dir }}"
-          if [ -f "app/debug.keystore" ]; then
-            echo "Using project's fixed keystore (direct update supported)"
+          if [ -f "app/release.jks" ]; then
+            echo "Using project's fixed release.jks"
+            gradle assembleRelease --parallel --build-cache -x lint -x test \
+              -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC"
+          elif [ -f "app/debug.keystore" ]; then
+            echo "Using project's fixed debug.keystore"
             gradle assembleRelease --parallel --build-cache -x lint -x test \
               -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC"
           else
@@ -108,6 +136,7 @@ jobs:
           VER_NAME="unknown"
           ASSETS=("$OUT" "$LATEST_OUT")
           ICON_OUT=""
+          ICON_PATH=""
 
           if [ -n "$AAPT2" ]; then
             BADGING=$("$AAPT2" dump badging "$APK" 2>/dev/null || true)
